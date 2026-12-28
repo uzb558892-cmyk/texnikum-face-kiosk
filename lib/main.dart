@@ -2,54 +2,25 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-const String supabaseUrl = 'https://ipbgprkamlbgwjneools.supabase.co';
-const String supabaseAnonKey =
-    'sb_publishable_yVAWNUlazBZIkBD_QJ6JtA_CzmTvej-';
+const String kSupabaseUrl = String.fromEnvironment(
+  'SUPABASE_URL',
+  defaultValue: 'https://YOUR_PROJECT_REF.supabase.co',
+);
+
+const String kSupabaseAnonKey = String.fromEnvironment(
+  'SUPABASE_ANON_KEY',
+  defaultValue: 'YOUR_SUPABASE_ANON_KEY',
+);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   await Supabase.initialize(
-    url: supabaseUrl,
-    anonKey: supabaseAnonKey,
+    url: kSupabaseUrl,
+    anonKey: kSupabaseAnonKey,
   );
 
   runApp(const TexnikumKioskApp());
-}
-
-class FaceMatchResult {
-  final String studentId;
-  final double distance;
-  final double similarityPct;
-
-  FaceMatchResult({
-    required this.studentId,
-    required this.distance,
-    required this.similarityPct,
-  });
-}
-
-double euclideanDistance(List<double> a, List<double> b) {
-  final len = min(a.length, b.length);
-  double sum = 0;
-  for (int i = 0; i < len; i++) {
-    final diff = a[i] - b[i];
-    sum += diff * diff;
-  }
-  return sqrt(sum);
-}
-
-double cosineSimilarityPct(List<double> a, List<double> b) {
-  final len = min(a.length, b.length);
-  double dot = 0, normA = 0, normB = 0;
-  for (int i = 0; i < len; i++) {
-    dot += a[i] * b[i];
-    normA += a[i] * a[i];
-    normB += b[i] * b[i];
-  }
-  if (normA == 0 || normB == 0) return 0;
-  final cosSim = dot / (sqrt(normA) * sqrt(normB));
-  return ((cosSim + 1) / 2) * 100;
 }
 
 class TexnikumKioskApp extends StatelessWidget {
@@ -58,189 +29,216 @@ class TexnikumKioskApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: '4-son Texnikum Kiosk',
+      title: '4-SON TEXNIKUM Kiosk',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
+        colorSchemeSeed: Colors.indigo,
         useMaterial3: true,
       ),
-      home: const KioskDashboardPage(),
+      home: const KioskHomePage(),
     );
   }
 }
 
-class KioskDashboardPage extends StatefulWidget {
-  const KioskDashboardPage({super.key});
+class KioskHomePage extends StatefulWidget {
+  const KioskHomePage({super.key});
 
   @override
-  State<KioskDashboardPage> createState() => _KioskDashboardPageState();
+  State<KioskHomePage> createState() => _KioskHomePageState();
 }
 
-class _KioskDashboardPageState extends State<KioskDashboardPage> {
-  final _emailController = TextEditingController();
-  final _passwordController = TextEditingController();
-  final _paraController = TextEditingController(text: '1');
+class _KioskHomePageState extends State<KioskHomePage> {
+  final SupabaseClient _supabase = Supabase.instance.client;
 
-  String _status = 'Tayyor. Bazadagi o‘quvchilar va 128-d face deskriptorlarni yuklang.';
   bool _loading = false;
+  String _statusText = 'Tayyor';
+  int _selectedPara = 1;
+
   List> _students = [];
   List> _validDescriptors = [];
-  String? _selectedStudentId;
-  FaceMatchResult? _bestMatch;
-
-  SupabaseClient get _db => Supabase.instance.client;
+  Map<String, dynamic>? _lastMatchedStudent;
+  double? _lastEuclidean;
+  double? _lastCosine;
 
   @override
-  void dispose() {
-    _emailController.dispose();
-    _passwordController.dispose();
-    _paraController.dispose();
-    super.dispose();
+  void initState() {
+    super.initState();
+    _loadData();
   }
 
   List<double>? _parseDescriptor(dynamic raw) {
     if (raw is! List) return null;
-    final vec = <double>[];
+    final List<double> result = [];
     for (final item in raw) {
       if (item is num) {
-        vec.add(item.toDouble());
+        result.add(item.toDouble());
+      } else if (item is String) {
+        final parsed = double.tryParse(item);
+        if (parsed == null) return null;
+        result.add(parsed);
       } else {
         return null;
       }
     }
-    return vec.length == 128 ? vec : null;
+    if (result.length != 128) return null;
+    return result;
   }
 
-  Future<void> _signInOperator() async {
-    setState(() {
-      _loading = true;
-      _status = 'Akkauntga kirilmoqda...';
-    });
-    try {
-      await _db.auth.signInWithPassword(
-        email: _emailController.text.trim(),
-        password: _passwordController.text,
-      );
-      await _loadFaceData();
-    } catch (e) {
-      setState(() => _status = 'Kirish xatosi: $e');
-    } finally {
-      setState(() => _loading = false);
+  double _euclideanDistance(List<double> a, List<double> b) {
+    double sum = 0.0;
+    for (int i = 0; i < a.length; i++) {
+      final diff = a[i] - b[i];
+      sum += diff * diff;
     }
+    return sqrt(sum);
   }
 
-  Future<void> _loadFaceData() async {
+  double _cosineSimilarity(List<double> a, List<double> b) {
+    double dot = 0.0;
+    double normA = 0.0;
+    double normB = 0.0;
+    for (int i = 0; i < a.length; i++) {
+      dot += a[i] * b[i];
+      normA += a[i] * a[i];
+      normB += b[i] * b[i];
+    }
+    if (normA == 0.0 || normB == 0.0) return 0.0;
+    return dot / (sqrt(normA) * sqrt(normB));
+  }
+
+  Future<void> _loadData() async {
     setState(() {
       _loading = true;
-      _status = 'O‘quvchilar va face deskriptorlar yuklanmoqda...';
+      _statusText = 'Baza ma\'lumotlari yuklanmoqda...';
     });
+
     try {
-      final studentsRes = await _db
+      final studentsRes = await _supabase
           .from('students')
-          .select('id, full_name, group_id, is_active')
-          .eq('is_active', true)
-          .order('full_name');
+          .select('id, full_name, group_name');
 
-      final descriptorsRes = await _db
+      final descriptorsRes = await _supabase
           .from('student_face_descriptors')
-          .select('id, student_id, sample_index, descriptor');
+          .select('student_id, descriptor');
 
-      final parsed = >[];
-      for (final row in descriptorsRes) {
+      final List> studentsList =
+          List>.from(studentsRes);
+
+      final Map<String, Map<String, dynamic>> studentById = {
+        for (final s in studentsList) '${s['id']}': s,
+      };
+
+      final List> parsedDescriptors = [];
+      for (final row in List>.from(descriptorsRes)) {
         final vec = _parseDescriptor(row['descriptor']);
         if (vec != null) {
-          parsed.add({
-            'student_id': row['student_id'].toString(),
+          final studentId = '${row['student_id']}';
+          parsedDescriptors.add({
+            'student_id': studentId,
+            'student': studentById[studentId],
             'vector': vec,
           });
         }
       }
 
-      final studentsList = List>.from(studentsRes);
       setState(() {
         _students = studentsList;
-        _validDescriptors = parsed;
-        if (studentsList.isNotEmpty && _selectedStudentId == null) {
-          _selectedStudentId = studentsList.first['id'].toString();
-        }
-        _status =
-            'Yuklandi: ${studentsList.length} ta o‘quvchi, ${parsed.length} ta yaroqli (128-d) namuna.';
+        _validDescriptors = parsedDescriptors;
+        _statusText =
+            'Yuklandi: ${_students.length} o\'quvchi, ${_validDescriptors.length} ta 128-d deskriptor';
       });
     } catch (e) {
-      setState(() => _status = 'Baza o‘qish xatosi: $e');
+      setState(() {
+        _statusText = 'Yuklashda xato: $e';
+      });
     } finally {
-      setState(() => _loading = false);
+      setState(() {
+        _loading = false;
+      });
     }
   }
 
   void _matchProbeDescriptor(List<double> probe) {
     if (_validDescriptors.isEmpty) {
-      setState(() => _status = 'Solishtirish uchun yaroqli deskriptorlar yo‘q.');
+      setState(() {
+        _statusText = 'Bazadan yaroqli 128-d deskriptor topilmadi';
+      });
       return;
     }
 
-    FaceMatchResult? best;
-    for (final item in _validDescriptors) {
-      final vec = item['vector'] as List<double>;
-      final dist = euclideanDistance(probe, vec);
-      final sim = cosineSimilarityPct(probe, vec);
-      if (best == null || dist < best.distance) {
-        best = FaceMatchResult(
-          studentId: item['student_id'] as String,
-          distance: dist,
-          similarityPct: sim,
-        );
+    Map<String, dynamic>? bestEntry;
+    double bestDistance = double.infinity;
+    double bestCosine = -1.0;
+
+    for (final entry in _validDescriptors) {
+      final List<double> vec = entry['vector'] as List<double>;
+      final dist = _euclideanDistance(probe, vec);
+      final cosSim = _cosineSimilarity(probe, vec);
+
+      if (dist < bestDistance) {
+        bestDistance = dist;
+        bestCosine = cosSim;
+        bestEntry = entry;
       }
     }
 
     setState(() {
-      _bestMatch = best;
-      if (best != null) {
-        _selectedStudentId = best.studentId;
-        _status =
-            'Eng yaqin moslik: student_id=${best.studentId} | dist=${best.distance.toStringAsFixed(3)} | sim=${best.similarityPct.toStringAsFixed(1)}%';
-      }
+      _lastMatchedStudent = bestEntry?['student'] as Map<String, dynamic>?;
+      _lastEuclidean = bestDistance;
+      _lastCosine = bestCosine;
+      final name = _lastMatchedStudent?['full_name'] ?? 'Noma\'lum';
+      _statusText =
+          'Eng yaqin: $name | Dist: ${bestDistance.toStringAsFixed(4)} | Cos: ${bestCosine.toStringAsFixed(4)}';
     });
   }
 
-  Future<void> _markAttendance(String studentId, {String note = 'Android Face Kiosk'}) async {
-    final para = int.tryParse(_paraController.text.trim()) ?? 1;
-    final today = DateTime.now().toIso8601String().split('T').first;
-
+  Future<void> _markAttendance(String studentId) async {
     setState(() {
       _loading = true;
-      _status = 'Davomat yozilmoqda ($today, $para-para)...';
+      _statusText = 'Davomat yozilmoqda...';
     });
+
     try {
-      await _db.rpc(
+      final today = DateTime.now().toIso8601String().split('T').first;
+      await _supabase.rpc(
         'mark_attendance',
         params: {
           'p_student_id': studentId,
           'p_lesson_date': today,
-          'p_para': para,
+          'p_para': _selectedPara,
           'p_status': 'present',
-          'p_note': note,
         },
       );
+
       setState(() {
-        _status = 'Davomat yozildi: student_id=$studentId, sana=$today, para=$para.';
+        _statusText = 'Davomat yozildi (sana: $today, para: $_selectedPara)';
       });
     } catch (e) {
-      setState(() => _status = 'RPC xatosi: $e');
+      setState(() {
+        _statusText = 'RPC xatosi: $e';
+      });
     } finally {
-      setState(() => _loading = false);
+      setState(() {
+        _loading = false;
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final userEmail = _db.auth.currentUser?.email;
+    final matchedId = _lastMatchedStudent?['id']?.toString();
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('4-son Texnikum — Face Kiosk'),
+        title: const Text('4-SON TEXNIKUM — Face Kiosk'),
+        actions: [
+          IconButton(
+            onPressed: _loading ? null : _loadData,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
       ),
-      body: SingleChildScrollView(
+      body: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -248,89 +246,94 @@ class _KioskDashboardPageState extends State<KioskDashboardPage> {
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(12),
-                child: Text(_status, style: const TextStyle(fontSize: 15)),
+                child: Text(
+                  _statusText,
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
+                ),
               ),
             ),
             const SizedBox(height: 12),
-            if (userEmail == null) ...[
-              TextField(
-                controller: _emailController,
-                decoration: const InputDecoration(
-                  labelText: 'Operator email (RLS uchun)',
-                  border: OutlineInputBorder(),
+            Row(
+              children: [
+                const Text('Para: '),
+                const SizedBox(width: 8),
+                DropdownButton<int>(
+                  value: _selectedPara,
+                  items: List.generate(
+                    6,
+                    (i) => DropdownMenuItem(
+                      value: i + 1,
+                      child: Text('${i + 1}-para'),
+                    ),
+                  ),
+                  onChanged: (val) {
+                    if (val != null) {
+                      setState(() => _selectedPara = val);
+                    }
+                  },
                 ),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: _passwordController,
-                obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: 'Parol',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 8),
-              ElevatedButton(
-                onPressed: _loading ? null : _signInOperator,
-                child: const Text('Supabase akkauntga kirish'),
-              ),
-              const Divider(height: 24),
-            ] else
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text('Kirilgan: $userEmail'),
-              ),
-            ElevatedButton(
-              onPressed: _loading ? null : _loadFaceData,
-              child: const Text('Students va 128-d Descriptors yuklash'),
-            ),
-            const SizedBox(height: 12),
-            if (_students.isNotEmpty) ...[
-              DropdownButtonFormField<String>(
-                value: _selectedStudentId,
-                decoration: const InputDecoration(
-                  labelText: 'O‘quvchini tanlash',
-                  border: OutlineInputBorder(),
-                ),
-                items: _students
-                    .map(
-                      (s) => DropdownMenuItem<String>(
-                        value: s['id'].toString(),
-                        child: Text(s['full_name']?.toString() ?? 'Nomsiz'),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (val) => setState(() => _selectedStudentId = val),
-              ),
-              const SizedBox(height: 8),
-              if (_validDescriptors.isNotEmpty)
-                OutlinedButton(
-                  onPressed: _loading
+                const Spacer(),
+                ElevatedButton.icon(
+                  onPressed: _loading || _validDescriptors.isEmpty
                       ? null
                       : () {
-                          final sampleVec =
-                              _validDescriptors.first['vector'] as List<double>;
-                          _matchProbeDescriptor(sampleVec);
+                          final List<double> sampleProbe = List<double>.from(
+                            _validDescriptors.first['vector'] as List<double>,
+                          );
+                          _matchProbeDescriptor(sampleProbe);
                         },
-                  child: const Text('1-namuna vektori bilan matching test'),
+                  icon: const Icon(Icons.face_retouching_natural),
+                  label: const Text('Test Matching'),
                 ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: _paraController,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Para raqami (1, 2, 3...)',
-                  border: OutlineInputBorder(),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (_lastMatchedStudent != null)
+              Card(
+                color: Colors.green.shade50,
+                child: ListTile(
+                  title: Text(
+                    '${_lastMatchedStudent!['full_name'] ?? 'O\'quvchi'}',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  subtitle: Text(
+                    'Guruh: ${_lastMatchedStudent!['group_name'] ?? '-'} • '
+                    'Euclidean: ${_lastEuclidean?.toStringAsFixed(4) ?? '-'} • '
+                    'Cosine: ${_lastCosine?.toStringAsFixed(4) ?? '-'}',
+                  ),
+                  trailing: ElevatedButton(
+                    onPressed: _loading || matchedId == null
+                        ? null
+                        : () => _markAttendance(matchedId),
+                    child: const Text('Davomat'),
+                  ),
                 ),
               ),
-              const SizedBox(height: 8),
-              FilledButton(
-                onPressed: _loading || _selectedStudentId == null
-                    ? null
-                    : () => _markAttendance(_selectedStudentId!),
-                child: const Text('mark_attendance yuborish'),
+            const SizedBox(height: 12),
+            const Text(
+              'O\'quvchilar ro\'yxati:',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 6),
+            Expanded(
+              child: ListView.builder(
+                itemCount: _students.length,
+                itemBuilder: (context, index) {
+                  final s = _students[index];
+                  final sid = '${s['id']}';
+                  return ListTile(
+                    dense: true,
+                    leading: const Icon(Icons.person),
+                    title: Text('${s['full_name'] ?? 'Noma\'lum'}'),
+                    subtitle: Text('Guruh: ${s['group_name'] ?? '-'}'),
+                    trailing: TextButton(
+                      onPressed: _loading ? null : () => _markAttendance(sid),
+                      child: const Text('Belgilash'),
+                    ),
+                  );
+                },
               ),
-            ],
+            ),
           ],
         ),
       ),

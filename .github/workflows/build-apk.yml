@@ -31,31 +31,38 @@ jobs:
       - name: Get packages
         run: flutter pub get
 
-      - name: Patch Android SDK and app_links plugin
+      - name: Patch Android SDK, Kotlin and app_links plugin
         run: |
           python3 -c '
           import glob, os, re
 
+          for p in glob.glob("android/build.gradle*"):
+              txt = open(p).read()
+              txt = re.sub(r"ext\.kotlin_version\s*=\s*[\x27\"][^\x27\"]+[\x27\"]", "ext.kotlin_version = \x271.9.22\x27", txt)
+              txt = re.sub(r"(org\.jetbrains\.kotlin:kotlin-gradle-plugin:)[^\x27\"\s]+", r"\g<1>1.9.22", txt)
+              txt = re.sub(r"(id\s*\(?[\x27\"]org\.jetbrains\.kotlin\.android[\x27\"]\)?\s*version\s*)[\x27\"][^\x27\"]+[\x27\"]", r"\g<1>\x271.9.22\x27", txt)
+              open(p, "w").write(txt)
+
           for p in glob.glob("android/app/build.gradle*"):
               txt = open(p).read()
-              txt = re.sub(r"compileSdk\s*=?\s*flutter\.compileSdkVersion", "compileSdk = 34", txt)
-              txt = re.sub(r"compileSdkVersion\s+flutter\.compileSdkVersion", "compileSdkVersion 34", txt)
+              txt = re.sub(r"compileSdk\s*=?\s*(flutter\.compileSdkVersion|34)", "compileSdk = 35", txt)
+              txt = re.sub(r"compileSdkVersion\s+(flutter\.compileSdkVersion|34)", "compileSdkVersion 35", txt)
               txt = re.sub(r"minSdk\s*=?\s*flutter\.minSdkVersion", "minSdk = 21", txt)
               txt = re.sub(r"minSdkVersion\s+flutter\.minSdkVersion", "minSdkVersion 21", txt)
-              txt = re.sub(r"targetSdk\s*=?\s*flutter\.targetSdkVersion", "targetSdk = 34", txt)
-              txt = re.sub(r"targetSdkVersion\s+flutter\.targetSdkVersion", "targetSdkVersion 34", txt)
+              txt = re.sub(r"targetSdk\s*=?\s*(flutter\.targetSdkVersion|34)", "targetSdk = 35", txt)
+              txt = re.sub(r"targetSdkVersion\s+(flutter\.targetSdkVersion|34)", "targetSdkVersion 35", txt)
               open(p, "w").write(txt)
 
           pub_cache = os.environ.get("PUB_CACHE", os.path.expanduser("~/.pub-cache"))
           for p in glob.glob(os.path.join(pub_cache, "hosted/pub.dev/app_links-*/android/build.gradle")):
               txt = open(p).read()
-              txt = re.sub(r"compileSdkVersion\s+flutter\.compileSdkVersion", "compileSdkVersion 34", txt)
-              txt = re.sub(r"compileSdk\s*=?\s*flutter\.compileSdkVersion", "compileSdk = 34", txt)
+              txt = re.sub(r"compileSdkVersion\s+flutter\.compileSdkVersion", "compileSdkVersion 35", txt)
+              txt = re.sub(r"compileSdk\s*=?\s*flutter\.compileSdkVersion", "compileSdk = 35", txt)
               txt = re.sub(r"minSdkVersion\s+flutter\.minSdkVersion", "minSdkVersion 21", txt)
-              txt = re.sub(r"minSdk\s*=?\s*flutter\.minSdkVersion", "minSdk = 21", txt)
-              txt = re.sub(r"android\.compileSdkVersion\.substring\([^)]+\)", "\"34\"", txt)
-              if "compileSdkVersion 34" not in txt and "compileSdk = 34" not in txt:
-                  txt = re.sub(r"(android\s*\{)", r"\1\n    compileSdkVersion 34", txt, count=1)
+              txt = re.sub(r"minSdkVersion\s+flutter\.minSdkVersion", "minSdk = 21", txt)
+              txt = re.sub(r"android\.compileSdkVersion\.substring\([^)]+\)", "\"35\"", txt)
+              if "compileSdkVersion 35" not in txt and "compileSdk = 35" not in txt:
+                  txt = re.sub(r"(android\s*\{)", r"\1\n    compileSdkVersion 35", txt, count=1)
               open(p, "w").write(txt)
           '
 
