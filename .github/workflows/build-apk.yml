@@ -28,7 +28,7 @@ jobs:
       - name: Create Android platform files
         run: flutter create . --org uz.texnikum --project-name texnikum_face_kiosk
 
-      - name: Configure SDK versions
+      - name: Configure SDK versions before project evaluation
         run: |
           for f in android/app/build.gradle android/app/build.gradle.kts; do
             if [ -f "$f" ]; then
@@ -38,7 +38,22 @@ jobs:
             fi
           done
           if [ -f "android/build.gradle" ]; then
-            printf '\nsubprojects { subproject ->\n  afterEvaluate {\n    if (subproject.hasProperty("android")) {\n      subproject.android {\n        compileSdkVersion 34\n        defaultConfig { minSdkVersion 21 }\n      }\n    }\n  }\n}\n' >> android/build.gradle
+            cat << 'GRADLEEOF' > /tmp/sdk_hook.gradle
+gradle.beforeProject { project ->
+    project.afterEvaluate {
+        if (project.hasProperty("android")) {
+            project.android {
+                compileSdkVersion 34
+                defaultConfig {
+                    minSdkVersion 21
+                }
+            }
+        }
+    }
+}
+GRADLEEOF
+            cat /tmp/sdk_hook.gradle android/build.gradle > /tmp/merged_build.gradle
+            mv /tmp/merged_build.gradle android/build.gradle
           fi
 
       - name: Install dependencies
