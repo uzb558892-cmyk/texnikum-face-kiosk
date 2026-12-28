@@ -52,8 +52,8 @@ class _KioskHomePageState extends State<KioskHomePage> {
   String _statusText = 'Tayyor';
   int _selectedPara = 1;
 
-  List> _students = [];
-  List> _validDescriptors = [];
+  List<Map<String, dynamic>> _students = [];
+  List<Map<String, dynamic>> _validDescriptors = [];
   Map<String, dynamic>? _lastMatchedStudent;
   double? _lastEuclidean;
   double? _lastCosine;
@@ -119,7 +119,7 @@ class _KioskHomePageState extends State<KioskHomePage> {
           .from('student_face_descriptors')
           .select('student_id, descriptor');
 
-      final List> studentsList = [];
+      final List<Map<String, dynamic>> studentsList = [];
       for (final item in (studentsRes as List)) {
         if (item is Map) {
           studentsList.add(Map<String, dynamic>.from(item));
@@ -130,7 +130,7 @@ class _KioskHomePageState extends State<KioskHomePage> {
         for (final s in studentsList) '${s['id']}': s,
       };
 
-      final List> parsedDescriptors = [];
+      final List<Map<String, dynamic>> parsedDescriptors = [];
       for (final row in (descriptorsRes as List)) {
         if (row is Map) {
           final vec = _parseDescriptor(row['descriptor']);
