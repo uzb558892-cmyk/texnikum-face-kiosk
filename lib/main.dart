@@ -52,8 +52,8 @@ class _KioskHomePageState extends State<KioskHomePage> {
   String _statusText = 'Tayyor';
   int _selectedPara = 1;
 
-  var _students = >[];
-  var _validDescriptors = >[];
+  List> _students = [];
+  List> _validDescriptors = [];
   Map<String, dynamic>? _lastMatchedStudent;
   double? _lastEuclidean;
   double? _lastCosine;
@@ -66,7 +66,7 @@ class _KioskHomePageState extends State<KioskHomePage> {
 
   List<double>? _parseDescriptor(dynamic raw) {
     if (raw is! List) return null;
-    final result = <double>[];
+    final List<double> result = [];
     for (final item in raw) {
       if (item is num) {
         result.add(item.toDouble());
@@ -119,19 +119,18 @@ class _KioskHomePageState extends State<KioskHomePage> {
           .from('student_face_descriptors')
           .select('student_id, descriptor');
 
-      final studentsList = >[];
+      final List> studentsList = [];
       for (final item in (studentsRes as List)) {
         if (item is Map) {
           studentsList.add(Map<String, dynamic>.from(item));
         }
       }
 
-      final studentById = <String, Map<String, dynamic>>{};
-      for (final s in studentsList) {
-        studentById['${s['id']}'] = s;
-      }
+      final Map<String, Map<String, dynamic>> studentById = {
+        for (final s in studentsList) '${s['id']}': s,
+      };
 
-      final parsedDescriptors = >[];
+      final List> parsedDescriptors = [];
       for (final row in (descriptorsRes as List)) {
         if (row is Map) {
           final vec = _parseDescriptor(row['descriptor']);
@@ -176,7 +175,7 @@ class _KioskHomePageState extends State<KioskHomePage> {
     double bestCosine = -1.0;
 
     for (final entry in _validDescriptors) {
-      final vec = entry['vector'] as List<double>;
+      final List<double> vec = entry['vector'] as List<double>;
       final dist = _euclideanDistance(probe, vec);
       final cosSim = _cosineSimilarity(probe, vec);
 
@@ -282,7 +281,7 @@ class _KioskHomePageState extends State<KioskHomePage> {
                   onPressed: _loading || _validDescriptors.isEmpty
                       ? null
                       : () {
-                          final sampleProbe = List<double>.from(
+                          final List<double> sampleProbe = List<double>.from(
                             _validDescriptors.first['vector'] as List<double>,
                           );
                           _matchProbeDescriptor(sampleProbe);
