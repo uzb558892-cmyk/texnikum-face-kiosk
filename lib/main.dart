@@ -14,12 +14,10 @@ const String kSupabaseAnonKey = String.fromEnvironment(
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-
   await Supabase.initialize(
     url: kSupabaseUrl,
     anonKey: kSupabaseAnonKey,
   );
-
   runApp(const TexnikumKioskApp());
 }
 
@@ -54,8 +52,8 @@ class _KioskHomePageState extends State<KioskHomePage> {
   String _statusText = 'Tayyor';
   int _selectedPara = 1;
 
-  List> _students = [];
-  List> _validDescriptors = [];
+  var _students = >[];
+  var _validDescriptors = >[];
   Map<String, dynamic>? _lastMatchedStudent;
   double? _lastEuclidean;
   double? _lastCosine;
@@ -68,7 +66,7 @@ class _KioskHomePageState extends State<KioskHomePage> {
 
   List<double>? _parseDescriptor(dynamic raw) {
     if (raw is! List) return null;
-    final List<double> result = [];
+    final result = <double>[];
     for (final item in raw) {
       if (item is num) {
         result.add(item.toDouble());
@@ -109,7 +107,7 @@ class _KioskHomePageState extends State<KioskHomePage> {
   Future<void> _loadData() async {
     setState(() {
       _loading = true;
-      _statusText = 'Baza ma\'lumotlari yuklanmoqda...';
+      _statusText = "Baza ma'lumotlari yuklanmoqda...";
     });
 
     try {
@@ -121,23 +119,30 @@ class _KioskHomePageState extends State<KioskHomePage> {
           .from('student_face_descriptors')
           .select('student_id, descriptor');
 
-      final List> studentsList =
-          List>.from(studentsRes);
+      final studentsList = >[];
+      for (final item in (studentsRes as List)) {
+        if (item is Map) {
+          studentsList.add(Map<String, dynamic>.from(item));
+        }
+      }
 
-      final Map<String, Map<String, dynamic>> studentById = {
-        for (final s in studentsList) '${s['id']}': s,
-      };
+      final studentById = <String, Map<String, dynamic>>{};
+      for (final s in studentsList) {
+        studentById['${s['id']}'] = s;
+      }
 
-      final List> parsedDescriptors = [];
-      for (final row in List>.from(descriptorsRes)) {
-        final vec = _parseDescriptor(row['descriptor']);
-        if (vec != null) {
-          final studentId = '${row['student_id']}';
-          parsedDescriptors.add({
-            'student_id': studentId,
-            'student': studentById[studentId],
-            'vector': vec,
-          });
+      final parsedDescriptors = >[];
+      for (final row in (descriptorsRes as List)) {
+        if (row is Map) {
+          final vec = _parseDescriptor(row['descriptor']);
+          if (vec != null) {
+            final studentId = '${row['student_id']}';
+            parsedDescriptors.add({
+              'student_id': studentId,
+              'student': studentById[studentId],
+              'vector': vec,
+            });
+          }
         }
       }
 
@@ -145,7 +150,7 @@ class _KioskHomePageState extends State<KioskHomePage> {
         _students = studentsList;
         _validDescriptors = parsedDescriptors;
         _statusText =
-            'Yuklandi: ${_students.length} o\'quvchi, ${_validDescriptors.length} ta 128-d deskriptor';
+            "Yuklandi: ${_students.length} o'quvchi, ${_validDescriptors.length} ta 128-d deskriptor";
       });
     } catch (e) {
       setState(() {
@@ -171,7 +176,7 @@ class _KioskHomePageState extends State<KioskHomePage> {
     double bestCosine = -1.0;
 
     for (final entry in _validDescriptors) {
-      final List<double> vec = entry['vector'] as List<double>;
+      final vec = entry['vector'] as List<double>;
       final dist = _euclideanDistance(probe, vec);
       final cosSim = _cosineSimilarity(probe, vec);
 
@@ -186,7 +191,7 @@ class _KioskHomePageState extends State<KioskHomePage> {
       _lastMatchedStudent = bestEntry?['student'] as Map<String, dynamic>?;
       _lastEuclidean = bestDistance;
       _lastCosine = bestCosine;
-      final name = _lastMatchedStudent?['full_name'] ?? 'Noma\'lum';
+      final name = _lastMatchedStudent?['full_name'] ?? "Noma'lum";
       _statusText =
           'Eng yaqin: $name | Dist: ${bestDistance.toStringAsFixed(4)} | Cos: ${bestCosine.toStringAsFixed(4)}';
     });
@@ -277,7 +282,7 @@ class _KioskHomePageState extends State<KioskHomePage> {
                   onPressed: _loading || _validDescriptors.isEmpty
                       ? null
                       : () {
-                          final List<double> sampleProbe = List<double>.from(
+                          final sampleProbe = List<double>.from(
                             _validDescriptors.first['vector'] as List<double>,
                           );
                           _matchProbeDescriptor(sampleProbe);
@@ -293,11 +298,11 @@ class _KioskHomePageState extends State<KioskHomePage> {
                 color: Colors.green.shade50,
                 child: ListTile(
                   title: Text(
-                    '${_lastMatchedStudent!['full_name'] ?? 'O\'quvchi'}',
+                    "${_lastMatchedStudent!['full_name'] ?? "O'quvchi"}",
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
                   subtitle: Text(
-                    'Guruh: ${_lastMatchedStudent!['group_name'] ?? '-'} • '
+                    "Guruh: ${_lastMatchedStudent!['group_name'] ?? '-'} • "
                     'Euclidean: ${_lastEuclidean?.toStringAsFixed(4) ?? '-'} • '
                     'Cosine: ${_lastCosine?.toStringAsFixed(4) ?? '-'}',
                   ),
@@ -311,7 +316,7 @@ class _KioskHomePageState extends State<KioskHomePage> {
               ),
             const SizedBox(height: 12),
             const Text(
-              'O\'quvchilar ro\'yxati:',
+              "O'quvchilar ro'yxati:",
               style: TextStyle(fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 6),
@@ -324,8 +329,8 @@ class _KioskHomePageState extends State<KioskHomePage> {
                   return ListTile(
                     dense: true,
                     leading: const Icon(Icons.person),
-                    title: Text('${s['full_name'] ?? 'Noma\'lum'}'),
-                    subtitle: Text('Guruh: ${s['group_name'] ?? '-'}'),
+                    title: Text("${s['full_name'] ?? "Noma'lum"}"),
+                    subtitle: Text("Guruh: ${s['group_name'] ?? '-'}"),
                     trailing: TextButton(
                       onPressed: _loading ? null : () => _markAttendance(sid),
                       child: const Text('Belgilash'),
