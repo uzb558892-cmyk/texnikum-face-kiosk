@@ -25,6 +25,11 @@ jobs:
           flutter-version: "3.24.0"
           channel: stable
 
+      - name: Ensure Android SDK 35 and Build-Tools 35.0.0
+        run: |
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
+
       - name: Create Android project
         run: flutter create . --org uz.texnikum --project-name texnikum_face_kiosk
 
@@ -33,38 +38,40 @@ jobs:
 
       - name: Patch Android SDK, Kotlin 1.9.22 and app_links plugin
         run: |
-          python3 -c '
+          python3 - << 'PY'
           import glob, os, re
 
           for p in glob.glob("android/build.gradle*") + glob.glob("android/settings.gradle*"):
-              txt = open(p).read()
-              txt = re.sub(r"ext\.kotlin_version\s*=\s*[\x27\"][^\x27\"]+[\x27\"]", "ext.kotlin_version = '\''1.9.22'\''", txt)
-              txt = re.sub(r"(org\.jetbrains\.kotlin:kotlin-gradle-plugin:)[^\x27\"\s]+", r"\g<1>1.9.22", txt)
-              txt = re.sub(r"(id\s*\(?[\x27\"]org\.jetbrains\.kotlin\.android[\x27\"]\)?\s*version\s*)[\x27\"][^\x27\"]+[\x27\"]", r"\g<1>'\''1.9.22'\''", txt)
-              open(p, "w").write(txt)
+              txt = open(p, encoding="utf-8").read()
+              txt = re.sub(r"ext\.kotlin_version\s*=\s*['\"][^'\"]+['\"]", "ext.kotlin_version = '1.9.22'", txt)
+              txt = re.sub(r"(org\.jetbrains\.kotlin:kotlin-gradle-plugin:)[^'\"\s]+", r"\g<1>1.9.22", txt)
+              txt = re.sub(r"(id\s*\(?['\"]org\.jetbrains\.kotlin\.android['\"]\)?\s*version\s*)['\"][^'\"]+['\"]", r"\g<1>'1.9.22'", txt)
+              open(p, "w", encoding="utf-8").write(txt)
 
           for p in glob.glob("android/app/build.gradle*"):
-              txt = open(p).read()
+              txt = open(p, encoding="utf-8").read()
               txt = re.sub(r"compileSdk\s*=?\s*(flutter\.compileSdkVersion|34)", "compileSdk = 35", txt)
               txt = re.sub(r"compileSdkVersion\s+(flutter\.compileSdkVersion|34)", "compileSdkVersion 35", txt)
               txt = re.sub(r"minSdk\s*=?\s*flutter\.minSdkVersion", "minSdk = 21", txt)
               txt = re.sub(r"minSdkVersion\s+flutter\.minSdkVersion", "minSdkVersion 21", txt)
               txt = re.sub(r"targetSdk\s*=?\s*(flutter\.targetSdkVersion|34)", "targetSdk = 35", txt)
               txt = re.sub(r"targetSdkVersion\s+(flutter\.targetSdkVersion|34)", "targetSdkVersion 35", txt)
-              open(p, "w").write(txt)
+              if "buildToolsVersion" not in txt:
+                  txt = re.sub(r"(android\s*\{)", r'\1\n    buildToolsVersion = "35.0.0"', txt, count=1)
+              open(p, "w", encoding="utf-8").write(txt)
 
           pub_cache = os.environ.get("PUB_CACHE", os.path.expanduser("~/.pub-cache"))
           for p in glob.glob(os.path.join(pub_cache, "hosted/pub.dev/app_links-*/android/build.gradle")):
-              txt = open(p).read()
+              txt = open(p, encoding="utf-8").read()
               txt = re.sub(r"compileSdkVersion\s+flutter\.compileSdkVersion", "compileSdkVersion 35", txt)
               txt = re.sub(r"compileSdk\s*=?\s*flutter\.compileSdkVersion", "compileSdk = 35", txt)
               txt = re.sub(r"minSdkVersion\s+flutter\.minSdkVersion", "minSdkVersion 21", txt)
               txt = re.sub(r"minSdkVersion\s+flutter\.minSdkVersion", "minSdk = 21", txt)
-              txt = re.sub(r"android\.compileSdkVersion\.substring\([^)]+\)", "\"35\"", txt)
+              txt = re.sub(r"android\.compileSdkVersion\.substring\([^)]+\)", '"35"', txt)
               if "compileSdkVersion 35" not in txt and "compileSdk = 35" not in txt:
                   txt = re.sub(r"(android\s*\{)", r"\1\n    compileSdkVersion 35", txt, count=1)
-              open(p, "w").write(txt)
-          '
+              open(p, "w", encoding="utf-8").write(txt)
+          PY
 
       - name: Build release APK
         run: flutter build apk --release
