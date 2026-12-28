@@ -28,43 +28,18 @@ jobs:
       - name: Create Android platform files
         run: flutter create . --org uz.texnikum --project-name texnikum_face_kiosk
 
-      - name: Configure SDK versions across app and subprojects
+      - name: Configure SDK versions
         run: |
-          python3 -c '
-          import glob, re
-
-          for path in glob.glob("android/app/build.gradle*"):
-              s = open(path).read()
-              s = re.sub(r"compileSdk\s*=?\s*flutter\.compileSdkVersion", "compileSdk = 34", s)
-              s = re.sub(r"compileSdkVersion\s+flutter\.compileSdkVersion", "compileSdkVersion 34", s)
-              s = re.sub(r"minSdk\s*=?\s*flutter\.minSdkVersion", "minSdk = 21", s)
-              s = re.sub(r"minSdkVersion\s+flutter\.minSdkVersion", "minSdkVersion 21", s)
-              s = re.sub(r"targetSdk\s*=?\s*flutter\.targetSdkVersion", "targetSdk = 34", s)
-              s = re.sub(r"targetSdkVersion\s+flutter\.targetSdkVersion", "targetSdkVersion 34", s)
-              open(path, "w").write(s)
-
-          gradle_file = "android/build.gradle"
-          hook = """
-subprojects { subproject ->
-    afterEvaluate {
-        if (subproject.hasProperty("android")) {
-            subproject.android {
-                compileSdkVersion 34
-                defaultConfig {
-                    minSdkVersion 21
-                }
-            }
-        }
-    }
-}
-"""
-          with open(gradle_file, "r") as f:
-              content = f.read()
-          if "subproject.hasProperty(\"android\")" not in content:
-              content += "\n" + hook
-              with open(gradle_file, "w") as f:
-                  f.write(content)
-          '
+          for f in android/app/build.gradle android/app/build.gradle.kts; do
+            if [ -f "$f" ]; then
+              sed -i 's/flutter\.compileSdkVersion/34/g' "$f"
+              sed -i 's/flutter\.minSdkVersion/21/g' "$f"
+              sed -i 's/flutter\.targetSdkVersion/34/g' "$f"
+            fi
+          done
+          if [ -f "android/build.gradle" ]; then
+            printf '\nsubprojects { subproject ->\n  afterEvaluate {\n    if (subproject.hasProperty("android")) {\n      subproject.android {\n        compileSdkVersion 34\n        defaultConfig { minSdkVersion 21 }\n      }\n    }\n  }\n}\n' >> android/build.gradle
+          fi
 
       - name: Install dependencies
         run: flutter pub get
