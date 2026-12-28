@@ -29,15 +29,20 @@ jobs:
         run: |
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           echo "SDK_ROOT=$SDK_ROOT"
+          ls -la "$SDK_ROOT/platforms" "$SDK_ROOT/build-tools" 2>/dev/null || true
+
           SDKMANAGER=$(find "$SDK_ROOT" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)
-          if [ -n "$SDKMANAGER" ]; then
-            echo "Found sdkmanager: $SDKMANAGER"
-            yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
-            "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-35" "build-tools;35.0.0" || true
-          else
-            echo "sdkmanager not found under $SDK_ROOT"
-            ls -la "$SDK_ROOT" "$SDK_ROOT/platforms" "$SDK_ROOT/build-tools" 2>/dev/null || true
+          if [ -z "$SDKMANAGER" ]; then
+            echo "Installing Android cmdline-tools..."
+            mkdir -p "$SDK_ROOT/cmdline-tools/latest"
+            curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip
+            unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-extract
+            mv /tmp/cmdline-extract/cmdline-tools/* "$SDK_ROOT/cmdline-tools/latest/"
+            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           fi
+
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Create Android project
         run: flutter create . --org uz.texnikum --project-name texnikum_face_kiosk
@@ -65,6 +70,7 @@ jobs:
               txt = re.sub(r"minSdkVersion\s+flutter\.minSdkVersion", "minSdkVersion 21", txt)
               txt = re.sub(r"targetSdk\s*=?\s*(flutter\.targetSdkVersion|34)", "targetSdk = 35", txt)
               txt = re.sub(r"targetSdkVersion\s+(flutter\.targetSdkVersion|34)", "targetSdkVersion 35", txt)
+              txt = re.sub(r'buildToolsVersion\s*=?\s*["\'][^"\']+["\']', 'buildToolsVersion = "35.0.0"', txt)
               if "buildToolsVersion" not in txt:
                   txt = re.sub(r"(android\s*\{)", r'\1\n    buildToolsVersion = "35.0.0"', txt, count=1)
               open(p, "w", encoding="utf-8").write(txt)
