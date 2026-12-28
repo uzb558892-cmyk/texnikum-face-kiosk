@@ -29,8 +29,6 @@ jobs:
         run: |
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           echo "SDK_ROOT=$SDK_ROOT"
-          ls -la "$SDK_ROOT/platforms" "$SDK_ROOT/build-tools" 2>/dev/null || true
-
           SDKMANAGER=$(find "$SDK_ROOT" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)
           if [ -z "$SDKMANAGER" ]; then
             echo "Installing Android cmdline-tools..."
@@ -42,7 +40,8 @@ jobs:
           fi
 
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
-          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-35" "build-tools;35.0.0"
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-35" "build-tools;35.0.0"
+          ls -la "$SDK_ROOT/platforms/android-35/android.jar" "$SDK_ROOT/build-tools/35.0.0/aapt2"
 
       - name: Create Android project
         run: flutter create . --org uz.texnikum --project-name texnikum_face_kiosk
@@ -64,16 +63,19 @@ jobs:
 
           for p in glob.glob("android/app/build.gradle*"):
               txt = open(p, encoding="utf-8").read()
+              is_kts = p.endswith(".kts")
+              bt_line = 'buildToolsVersion = "35.0.0"' if is_kts else 'buildToolsVersion "35.0.0"'
               txt = re.sub(r"compileSdk\s*=?\s*(flutter\.compileSdkVersion|34)", "compileSdk = 35", txt)
               txt = re.sub(r"compileSdkVersion\s+(flutter\.compileSdkVersion|34)", "compileSdkVersion 35", txt)
               txt = re.sub(r"minSdk\s*=?\s*flutter\.minSdkVersion", "minSdk = 21", txt)
               txt = re.sub(r"minSdkVersion\s+flutter\.minSdkVersion", "minSdkVersion 21", txt)
               txt = re.sub(r"targetSdk\s*=?\s*(flutter\.targetSdkVersion|34)", "targetSdk = 35", txt)
               txt = re.sub(r"targetSdkVersion\s+(flutter\.targetSdkVersion|34)", "targetSdkVersion 35", txt)
-              txt = re.sub(r'buildToolsVersion\s*=?\s*["\'][^"\']+["\']', 'buildToolsVersion = "35.0.0"', txt)
+              txt = re.sub(r'buildToolsVersion\s*=?\s*["\'][^"\']+["\']', bt_line, txt)
               if "buildToolsVersion" not in txt:
-                  txt = re.sub(r"(android\s*\{)", r'\1\n    buildToolsVersion = "35.0.0"', txt, count=1)
+                  txt = re.sub(r"(android\s*\{)", rf"\1\n    {bt_line}", txt, count=1)
               open(p, "w", encoding="utf-8").write(txt)
+              print("Patched:", p)
 
           pub_cache = os.environ.get("PUB_CACHE", os.path.expanduser("~/.pub-cache"))
           for p in glob.glob(os.path.join(pub_cache, "hosted/pub.dev/app_links-*/android/build.gradle")):
