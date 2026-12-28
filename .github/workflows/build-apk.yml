@@ -28,20 +28,36 @@ jobs:
       - name: Create Android project
         run: flutter create . --org uz.texnikum --project-name texnikum_face_kiosk
 
-      - name: Patch Android SDK versions
-        run: |
-          python3 -c '
-          import glob, re
-          for p in glob.glob("android/app/build.gradle*"):
-              txt = open(p).read()
-              txt = re.sub(r"flutter\.compileSdkVersion", "34", txt)
-              txt = re.sub(r"flutter\.minSdkVersion", "21", txt)
-              txt = re.sub(r"flutter\.targetSdkVersion", "34", txt)
-              open(p, "w").write(txt)
-          '
-
       - name: Get packages
         run: flutter pub get
+
+      - name: Patch Android SDK and app_links plugin
+        run: |
+          python3 -c '
+          import glob, os, re
+
+          for p in glob.glob("android/app/build.gradle*"):
+              txt = open(p).read()
+              txt = re.sub(r"compileSdk\s*=?\s*flutter\.compileSdkVersion", "compileSdk = 34", txt)
+              txt = re.sub(r"compileSdkVersion\s+flutter\.compileSdkVersion", "compileSdkVersion 34", txt)
+              txt = re.sub(r"minSdk\s*=?\s*flutter\.minSdkVersion", "minSdk = 21", txt)
+              txt = re.sub(r"minSdkVersion\s+flutter\.minSdkVersion", "minSdkVersion 21", txt)
+              txt = re.sub(r"targetSdk\s*=?\s*flutter\.targetSdkVersion", "targetSdk = 34", txt)
+              txt = re.sub(r"targetSdkVersion\s+flutter\.targetSdkVersion", "targetSdkVersion 34", txt)
+              open(p, "w").write(txt)
+
+          pub_cache = os.environ.get("PUB_CACHE", os.path.expanduser("~/.pub-cache"))
+          for p in glob.glob(os.path.join(pub_cache, "hosted/pub.dev/app_links-*/android/build.gradle")):
+              txt = open(p).read()
+              txt = re.sub(r"compileSdkVersion\s+flutter\.compileSdkVersion", "compileSdkVersion 34", txt)
+              txt = re.sub(r"compileSdk\s*=?\s*flutter\.compileSdkVersion", "compileSdk = 34", txt)
+              txt = re.sub(r"minSdkVersion\s+flutter\.minSdkVersion", "minSdkVersion 21", txt)
+              txt = re.sub(r"minSdk\s*=?\s*flutter\.minSdkVersion", "minSdk = 21", txt)
+              txt = re.sub(r"android\.compileSdkVersion\.substring\([^)]+\)", "\"34\"", txt)
+              if "compileSdkVersion 34" not in txt and "compileSdk = 34" not in txt:
+                  txt = re.sub(r"(android\s*\{)", r"\1\n    compileSdkVersion 34", txt, count=1)
+              open(p, "w").write(txt)
+          '
 
       - name: Build release APK
         run: flutter build apk --release
