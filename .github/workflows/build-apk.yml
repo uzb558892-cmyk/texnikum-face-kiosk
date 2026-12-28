@@ -38,9 +38,9 @@ jobs:
 
           for p in glob.glob("android/build.gradle*"):
               txt = open(p).read()
-              txt = re.sub(r"ext\.kotlin_version\s*=\s*[\x27\"][^\x27\"]+[\x27\"]", "ext.kotlin_version = \x271.9.22\x27", txt)
+              txt = re.sub(r"ext\.kotlin_version\s*=\s*[\x27\"][^\x27\"]+[\x27\"]", "ext.kotlin_version = '\''1.9.22'\''", txt)
               txt = re.sub(r"(org\.jetbrains\.kotlin:kotlin-gradle-plugin:)[^\x27\"\s]+", r"\g<1>1.9.22", txt)
-              txt = re.sub(r"(id\s*\(?[\x27\"]org\.jetbrains\.kotlin\.android[\x27\"]\)?\s*version\s*)[\x27\"][^\x27\"]+[\x27\"]", r"\g<1>\x271.9.22\x27", txt)
+              txt = re.sub(r"(id\s*\(?[\x27\"]org\.jetbrains\.kotlin\.android[\x27\"]\)?\s*version\s*)[\x27\"][^\x27\"]+[\x27\"]", r"\g<1>'\''1.9.22'\''", txt)
               open(p, "w").write(txt)
 
           for p in glob.glob("android/app/build.gradle*"):
