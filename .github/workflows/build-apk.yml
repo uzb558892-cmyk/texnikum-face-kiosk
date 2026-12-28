@@ -27,8 +27,17 @@ jobs:
 
       - name: Ensure Android SDK 35 and Build-Tools 35.0.0
         run: |
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "SDK_ROOT=$SDK_ROOT"
+          SDKMANAGER=$(find "$SDK_ROOT" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)
+          if [ -n "$SDKMANAGER" ]; then
+            echo "Found sdkmanager: $SDKMANAGER"
+            yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
+            "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-35" "build-tools;35.0.0" || true
+          else
+            echo "sdkmanager not found under $SDK_ROOT"
+            ls -la "$SDK_ROOT" "$SDK_ROOT/platforms" "$SDK_ROOT/build-tools" 2>/dev/null || true
+          fi
 
       - name: Create Android project
         run: flutter create . --org uz.texnikum --project-name texnikum_face_kiosk
@@ -65,8 +74,8 @@ jobs:
               txt = open(p, encoding="utf-8").read()
               txt = re.sub(r"compileSdkVersion\s+flutter\.compileSdkVersion", "compileSdkVersion 35", txt)
               txt = re.sub(r"compileSdk\s*=?\s*flutter\.compileSdkVersion", "compileSdk = 35", txt)
+              txt = re.sub(r"minSdk\s+flutter\.minSdkVersion", "minSdk = 21", txt)
               txt = re.sub(r"minSdkVersion\s+flutter\.minSdkVersion", "minSdkVersion 21", txt)
-              txt = re.sub(r"minSdkVersion\s+flutter\.minSdkVersion", "minSdk = 21", txt)
               txt = re.sub(r"android\.compileSdkVersion\.substring\([^)]+\)", '"35"', txt)
               if "compileSdkVersion 35" not in txt and "compileSdk = 35" not in txt:
                   txt = re.sub(r"(android\s*\{)", r"\1\n    compileSdkVersion 35", txt, count=1)
