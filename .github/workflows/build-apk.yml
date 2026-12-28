@@ -6,6 +6,9 @@ on:
     branches:
       - main
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -103,3 +106,13 @@ jobs:
         with:
           name: texnikum-face-kiosk-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Publish APK to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view apk-latest >/dev/null 2>&1; then
+            gh release upload apk-latest build/app/outputs/flutter-apk/app-release.apk --clobber
+          else
+            gh release create apk-latest build/app/outputs/flutter-apk/app-release.apk --title "Texnikum Face Kiosk Latest APK" --notes "Automated release APK build"
+          fi
