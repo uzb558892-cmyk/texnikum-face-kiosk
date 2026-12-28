@@ -25,15 +25,10 @@ jobs:
           flutter-version: "3.24.0"
           channel: stable
 
-      - name: Create Android project
-        run: flutter create . --org uz.texnikum --project-name texnikum_face_kiosk
-
-      - name: Get packages
-        run: flutter pub get
-
-      - name: Ensure Build-Tools 34.0.0 and Platform 34
+      - name: Ensure Android SDK 35 and Build-Tools 35.0.0
         run: |
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "SDK_ROOT=$SDK_ROOT"
           SDKMANAGER=$(find "$SDK_ROOT" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)
           if [ -z "$SDKMANAGER" ]; then
             mkdir -p "$SDK_ROOT/cmdline-tools/latest"
@@ -43,12 +38,28 @@ jobs:
             SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           fi
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
-          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-34" "build-tools;34.0.0"
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Patch Android SDK, Kotlin 1.9.22 and app_links plugin
+      - name: Create Android project
+        run: flutter create . --org uz.texnikum --project-name texnikum_face_kiosk
+
+      - name: Get packages
+        run: flutter pub get
+
+      - name: Patch Android SDK 35, aapt2 override, Kotlin 1.9.22 and plugins
         run: |
           python3 - << 'PY'
           import glob, os, re
+
+          sdk_root = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or "/usr/local/lib/android/sdk"
+          aapt2_path = os.path.join(sdk_root, "build-tools", "35.0.0", "aapt2")
+
+          props_path = "android/gradle.properties"
+          props = open(props_path, encoding="utf-8").read() if os.path.exists(props_path) else ""
+          props = re.sub(r"^android\.aapt2FromMavenOverride=.*$", "", props, flags=re.M)
+          if os.path.exists(aapt2_path):
+              props += f"\nandroid.aapt2FromMavenOverride={aapt2_path}\n"
+          open(props_path, "w", encoding="utf-8").write(props)
 
           for p in glob.glob("android/build.gradle*") + glob.glob("android/settings.gradle*"):
               txt = open(p, encoding="utf-8").read()
@@ -57,16 +68,35 @@ jobs:
               txt = re.sub(r"(id\s*\(?['\"]org\.jetbrains\.kotlin\.android['\"]\)?\s*version\s*)['\"][^'\"]+['\"]", r"\g<1>'1.9.22'", txt)
               open(p, "w", encoding="utf-8").write(txt)
 
+          root_gradle = "android/build.gradle"
+          if os.path.exists(root_gradle):
+              rtxt = open(root_gradle, encoding="utf-8").read()
+              hook = """
+          subprojects { sub ->
+              afterEvaluate {
+                  if (sub.hasProperty('android')) {
+                      sub.android {
+                          compileSdkVersion 35
+                          buildToolsVersion "35.0.0"
+                      }
+                  }
+              }
+          }
+          """
+              if "subprojects { sub ->" not in rtxt:
+                  rtxt += "\n" + hook
+                  open(root_gradle, "w", encoding="utf-8").write(rtxt)
+
           for p in glob.glob("android/app/build.gradle*"):
               txt = open(p, encoding="utf-8").read()
               is_kts = p.endswith(".kts")
-              bt_line = 'buildToolsVersion = "34.0.0"' if is_kts else 'buildToolsVersion "34.0.0"'
-              txt = re.sub(r"compileSdk\s*=?\s*(flutter\.compileSdkVersion|35|34)", "compileSdk = 34", txt)
-              txt = re.sub(r"compileSdkVersion\s+(flutter\.compileSdkVersion|35|34)", "compileSdkVersion 34", txt)
+              bt_line = 'buildToolsVersion = "35.0.0"' if is_kts else 'buildToolsVersion "35.0.0"'
+              txt = re.sub(r"compileSdk\s*=?\s*(flutter\.compileSdkVersion|34|35)", "compileSdk = 35", txt)
+              txt = re.sub(r"compileSdkVersion\s+(flutter\.compileSdkVersion|34|35)", "compileSdkVersion 35", txt)
               txt = re.sub(r"minSdk\s*=?\s*flutter\.minSdkVersion", "minSdk = 21", txt)
               txt = re.sub(r"minSdkVersion\s+flutter\.minSdkVersion", "minSdkVersion 21", txt)
-              txt = re.sub(r"targetSdk\s*=?\s*(flutter\.targetSdkVersion|35|34)", "targetSdk = 34", txt)
-              txt = re.sub(r"targetSdkVersion\s+(flutter\.targetSdkVersion|35|34)", "targetSdkVersion 34", txt)
+              txt = re.sub(r"targetSdk\s*=?\s*(flutter\.targetSdkVersion|34|35)", "targetSdk = 35", txt)
+              txt = re.sub(r"targetSdkVersion\s+(flutter\.targetSdkVersion|34|35)", "targetSdkVersion 35", txt)
               txt = re.sub(r'buildToolsVersion\s*=?\s*["\'][^"\']+["\']', bt_line, txt)
               if "buildToolsVersion" not in txt:
                   txt = re.sub(r"(android\s*\{)", rf"\1\n    {bt_line}", txt, count=1)
@@ -75,13 +105,11 @@ jobs:
           pub_cache = os.environ.get("PUB_CACHE", os.path.expanduser("~/.pub-cache"))
           for p in glob.glob(os.path.join(pub_cache, "hosted/pub.dev/app_links-*/android/build.gradle")):
               txt = open(p, encoding="utf-8").read()
-              txt = re.sub(r"compileSdkVersion\s+flutter\.compileSdkVersion", "compileSdkVersion 34", txt)
-              txt = re.sub(r"compileSdk\s*=?\s*flutter\.compileSdkVersion", "compileSdk = 34", txt)
+              txt = re.sub(r"compileSdkVersion\s+flutter\.compileSdkVersion", "compileSdkVersion 35", txt)
+              txt = re.sub(r"compileSdk\s*=?\s*flutter\.compileSdkVersion", "compileSdk = 35", txt)
               txt = re.sub(r"minSdk\s+flutter\.minSdkVersion", "minSdk = 21", txt)
               txt = re.sub(r"minSdkVersion\s+flutter\.minSdkVersion", "minSdkVersion 21", txt)
-              txt = re.sub(r"android\.compileSdkVersion\.substring\([^)]+\)", '"34"', txt)
-              if "compileSdkVersion 34" not in txt and "compileSdk = 34" not in txt:
-                  txt = re.sub(r"(android\s*\{)", r"\1\n    compileSdkVersion 34", txt, count=1)
+              txt = re.sub(r"android\.compileSdkVersion\.substring\([^)]+\)", '"35"', txt)
               open(p, "w", encoding="utf-8").write(txt)
           PY
 
