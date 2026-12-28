@@ -3,12 +3,12 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches:
+      - main
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -16,53 +16,37 @@ jobs:
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
-          java-version: '17'
+          distribution: temurin
+          java-version: "17"
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.24.0'
-          channel: 'stable'
+          flutter-version: "3.24.0"
+          channel: stable
 
-      - name: Create Android platform files
+      - name: Create Android project
         run: flutter create . --org uz.texnikum --project-name texnikum_face_kiosk
 
-      - name: Configure SDK versions before project evaluation
+      - name: Patch Android SDK versions
         run: |
-          for f in android/app/build.gradle android/app/build.gradle.kts; do
-            if [ -f "$f" ]; then
-              sed -i 's/flutter\.compileSdkVersion/34/g' "$f"
-              sed -i 's/flutter\.minSdkVersion/21/g' "$f"
-              sed -i 's/flutter\.targetSdkVersion/34/g' "$f"
-            fi
-          done
-          if [ -f "android/build.gradle" ]; then
-            cat << 'GRADLEEOF' > /tmp/sdk_hook.gradle
-gradle.beforeProject { project ->
-    project.afterEvaluate {
-        if (project.hasProperty("android")) {
-            project.android {
-                compileSdkVersion 34
-                defaultConfig {
-                    minSdkVersion 21
-                }
-            }
-        }
-    }
-}
-GRADLEEOF
-            cat /tmp/sdk_hook.gradle android/build.gradle > /tmp/merged_build.gradle
-            mv /tmp/merged_build.gradle android/build.gradle
-          fi
+          python3 -c '
+          import glob, re
+          for p in glob.glob("android/app/build.gradle*"):
+              txt = open(p).read()
+              txt = re.sub(r"flutter\.compileSdkVersion", "34", txt)
+              txt = re.sub(r"flutter\.minSdkVersion", "21", txt)
+              txt = re.sub(r"flutter\.targetSdkVersion", "34", txt)
+              open(p, "w").write(txt)
+          '
 
-      - name: Install dependencies
+      - name: Get packages
         run: flutter pub get
 
       - name: Build release APK
         run: flutter build apk --release
 
-      - name: Upload APK artifact
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: texnikum-face-kiosk-apk
